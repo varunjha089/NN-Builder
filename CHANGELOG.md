@@ -3,6 +3,10 @@
 Every change to NN Builder, newest first. Each entry is headed by its time as `dd_mm_yy_hr_min_sec` (day, month, two-digit year,
 hour, minute, second; the commit time) and the commit. Regenerate with `python3 scripts/make_changelog.py`.
 
+## 29_11_26_17_10_55
+
+**FUTURE_PLAN: section 3, data other than images (tables, signals, audio, text)** (`1b4c788`)
+
 ## 29_11_26_17_08_13
 
 **Prepare: PyTorch build by GPU generation (CUDA 12.6 for compute capability < 7.5); plain-words error when PyTorch cannot run on the GPU** (`bd49b9d`)
