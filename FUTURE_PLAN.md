@@ -250,3 +250,34 @@ mapping.
 - **Notifications.** A macOS notification when the app sees a run end, done or failed. Nothing leaves the network.
 - **Dataset preview on a map.** Where the training tiles lie, with the test tiles marked, to check for leakage at a glance.
 - **Model size and speed.** Inference time and FLOPs per image on the target GPU, plus an int8 quantized export for deployment.
+
+## 3. Data other than images (planned 2026-11-29, not started; the owner has not chosen the first phase yet)
+
+**Where the app is now.** It has blocks for sequences (Conv1D, LSTM, GRU, attention, the Transformer pieces), but every dataset it can load is an
+image or a stack of images: Hugging Face image columns, image folders, GeoTIFFs. A table, a sensor signal, a sound or a text cannot be loaded
+(a Hugging Face text dataset gets the "no image column" error), and there is no Embedding block.
+
+**Four kinds of data, in this order:**
+
+| Phase | Data | Examples | New in the app | Demos |
+|---|---|---|---|---|
+| 1. Tables | rows of numbers and categories (CSV / Parquet / Hugging Face) | income, house prices, patient records | Dataset kind "table": choose the feature columns and a target; categories detected; numbers standardised. Embedding block (one per category column); Feature tokens block | MLP, residual MLP, FT-Transformer (classify + regress) |
+| 2. Signals and time series | channels × time: sensors, ECG, accelerometers, gas sensors | SmellNet, the UCR archive, human activity | Dataset kind "signal": one recording per CSV / .npy, windowing (length, stride), split by recording so windows cannot leak between train and test. Input as (C, T); Pool1D, global pool over time | 1-D CNN, InceptionTime, LSTM, small Transformer |
+| 3. Audio | waveforms (.wav, Hugging Face audio) | Speech Commands, ESC-50 | Dataset kind "audio" (sample rate, clip length); Spectrogram / Mel block, after which the image blocks work on it; SpecAugment | keyword-spotting CNN, 1-D conv on raw audio |
+| 4. Text | sentences / documents (Hugging Face text, CSV) | IMDB, AG News | Dataset kind "text": a tokenizer (a Hugging Face tokenizer name, or characters / bytes) and a maximum length; Embedding feeding the existing Transformer blocks | TextCNN, BiLSTM, small Transformer encoder |
+| Later | graphs; image + table fusion | | message-passing blocks (GNN); the existing two-input fusion | |
+
+**Why this order.** Tables need the fewest new pieces and are very common. Signals reuse Conv1D / LSTM, and a SmellNet preparation script
+(windows of 6 gas sensors + their 25-reading change, split by session) was already written. Audio builds on signals and on the image blocks.
+Text needs the most new pieces: a tokenizer and vocabulary handling.
+
+**Each phase includes:**
+
+1. A data kind selector on the Dataset tab (image | table | signal | audio | text) with that kind's settings, and Check data reporting on it.
+2. The shape engine and code generation for the new input shapes and blocks; the PyTorch comparison in CI extended to them (dump_cases).
+3. Data loading for each kind on the GPU machine (harness). The Mac still never downloads data; CI tests use generated tables, signals, tones
+   and text.
+4. Results: the classification and regression results mostly apply as they are; text adds per-class examples, audio spectrogram samples.
+5. Demos, a manual chapter, the language reference (new blocks and their text forms), TEST_APP rows, and one real run per kind on a GPU.
+
+Each phase is committed, pushed, built and installed like any other change.
