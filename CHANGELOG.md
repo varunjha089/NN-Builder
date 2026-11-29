@@ -3,6 +3,16 @@
 Every change to NN Builder, newest first. Each entry is headed by its time as `dd_mm_yy_hr_min_sec` (day, month, two-digit year,
 hour, minute, second; the commit time) and the commit. Regenerate with `python3 scripts/make_changelog.py`.
 
+## 29_11_26_17_08_13
+
+**Prepare: PyTorch build by GPU generation (CUDA 12.6 for compute capability < 7.5); plain-words error when PyTorch cannot run on the GPU** (`bd49b9d`)
+
+PyTorch's CUDA 12.8 / 13 builds have no kernels for Maxwell, Pascal and Volta GPUs (a GTX 1050 Ti is 6.1), so Prepare now
+reads nvidia-smi's compute_cap and installs from the cu126 index for those GPUs (old drivers still get cu118). Only PyTorch's
+own index is passed: with PyPI as an extra index pip took PyPI's newer default build. Prepare's CUDA check now reports
+'cannot run on this GPU' with the build's architectures instead of a Python traceback. TEST_APP: 6.10 added, 6.4 dropped,
+2.10b / 2.13 open again.
+
 ## 29_11_26_16_59_23
 
 **TEST_APP: 2.10b, 2.13 and 6.4 set aside (still in the pipeline); 6.9 planned on a GTX 1050 Ti laptop** (`353745d`)
