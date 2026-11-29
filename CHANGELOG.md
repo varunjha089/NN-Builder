@@ -3,6 +3,10 @@
 Every change to NN Builder, newest first. Each entry is headed by its time as `dd_mm_yy_hr_min_sec` (day, month, two-digit year,
 hour, minute, second; the commit time) and the commit. Regenerate with `python3 scripts/make_changelog.py`.
 
+## 29_11_26_16_59_23
+
+**TEST_APP: 2.10b, 2.13 and 6.4 set aside (still in the pipeline); 6.9 planned on a GTX 1050 Ti laptop** (`353745d`)
+
 ## 20_11_26_14_13_39
 
 **TEST_APP: pretrained encoder on a lab GPU, CIFAR-10 download on Kaggle** (`456b331`)
