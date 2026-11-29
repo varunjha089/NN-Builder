@@ -290,6 +290,11 @@ crates/core/src/
                            put_secret_script (file via stdin, chmod 600)
                            Prepare and run.sh export TMPDIR=<workdir>/tmp and XDG_CACHE_HOME=<workdir>/cache (pip, Hugging Face, torch hub): a full system
                            disk (/tmp, ~/.cache) otherwise stops even `import torchvision` (seen on a lab machine, 2026-11-20)
+                           PyTorch build by GPU generation (TORCH_CHOICE_SH, tested alone): nnb_gpu_cap = lowest compute_cap of nvidia-smi
+                           (NNB_GPUCAP line); nnb_torch_index: driver < 525 -> cu118 index, compute capability < 7.5 (Maxwell / Pascal /
+                           Volta, e.g. GTX 1050 Ti) -> cu126 index (PyTorch's cu128 / cu13 builds have no kernels for them), else PyPI's default;
+                           only PyTorch's index, never PyPI too (pip takes the highest version over all indexes). Prepare's final CUDA check
+                           catches "no kernel image" and says NNB_FAIL "cannot run on this GPU" with the build's arch list
   cloud.rs                 tools venv (settings/tools: kaggle + boto3), kaggle_test/files/push/status/output (CLI with env credentials and a
                            private KAGGLE_CONFIG_DIR), class_folders, aws() (python/helpers/aws_ec2.py: describe/start/stop)
   runs.rs                  spot: run_script (run.sh with flock, time budget over resumes, IMDS watcher), RESUME_SH + crontab @reboot,

@@ -1204,3 +1204,40 @@ fn unet_with_resnet18_encoder_takes_pretrained_weights() {
     let err = train_script(&g, &photos, &a, &t, "unet").unwrap_err().to_string();
     assert!(err.contains("Sentinel-2 bands"), "{err}");
 }
+
+/// Prepare picks the PyTorch build from the GPU's generation, not only the driver: compute capability below 7.5 (a GTX 1050 Ti is 6.1)
+/// gets the CUDA 12.6 build (PyTorch's 12.8 / 13 builds have no kernels for it), a driver older than 525 the CUDA 11.8 build, anything
+/// newer PyPI's default; only PyTorch's own index is given (pip would otherwise take PyPI's newer default build). The lowest GPU of a
+/// mixed machine decides; a driver that cannot report compute_cap gives no capability (and so the default build, as before).
+#[cfg(unix)]
+#[test]
+fn prepare_chooses_the_pytorch_build_for_old_gpus() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let smi = dir.path().join("nvidia-smi");
+    let choose = |caps: &str, driver: &str| {
+        std::fs::write(&smi, format!("#!/bin/bash\nprintf '{caps}'\n")).unwrap();
+        std::fs::set_permissions(&smi, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{}", dir.path().display(), std::env::var("PATH").unwrap());
+        let sh = format!("set -u\n{}\nCAP=$(nnb_gpu_cap)\necho \"cap=$CAP\"\necho \"index=$(nnb_torch_index '{driver}' \"$CAP\")\"\n",
+            nnb_core::remote::TORCH_CHOICE_SH);
+        let out = std::process::Command::new("bash").arg("-c").arg(sh).env("PATH", path).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).to_string()
+    };
+    let gtx1050ti = choose("6.1\\n", "580");
+    assert!(gtx1050ti.contains("cap=6.1") && gtx1050ti.contains("index=--index-url https://download.pytorch.org/whl/cu126"), "{gtx1050ti}");
+    let a6000 = choose("8.6\\n", "595");
+    assert!(a6000.contains("cap=8.6") && a6000.contains("index=\n"), "{a6000}");
+    let turing = choose("7.5\\n", "580");
+    assert!(turing.contains("index=\n"), "{turing}");
+    let old_driver = choose("6.1\\n", "470");
+    assert!(old_driver.contains("index=--index-url https://download.pytorch.org/whl/cu118"), "{old_driver}");
+    let mixed = choose("8.6\\n7.0\\n12.0\\n", "580");
+    assert!(mixed.contains("cap=7.0") && mixed.contains("cu126"), "{mixed}");
+    let no_field = choose("Field \"compute_cap\" is not a valid field to query.\\n", "450");
+    assert!(no_field.contains("cap=\n") && no_field.contains("cu118"), "{no_field}");
+    assert!(!nnb_core::remote::TORCH_CHOICE_SH.contains("pypi.org"));
+    assert!(nnb_core::remote::prepare_script(&nnb_core::remote::Machine { name: "m".into(), host: "h".into(), ..Default::default() })
+        .contains("cannot run on this GPU"));
+}

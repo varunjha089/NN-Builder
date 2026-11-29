@@ -364,6 +364,9 @@ if command -v nvidia-smi >/dev/null 2>&1; then
   nvidia-smi --query-gpu=index,name,memory.total,memory.used --format=csv,noheader | sed 's/^/NNB_GPU /'
   DRIVER=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -n 1 | cut -d. -f1)
 fi
+{cap_fn}
+CAP=$(nnb_gpu_cap)
+[ -n "$CAP" ] && echo "NNB_GPUCAP $CAP"
 command -v sbatch >/dev/null 2>&1 && echo "NNB_SLURM 1"
 command -v tmux >/dev/null 2>&1 && echo "NNB_TMUX 1"
 command -v timeout >/dev/null 2>&1 && echo "NNB_TIMEOUT 1"
@@ -404,7 +407,9 @@ if ! "$PY" -c 'import torch, torchvision' >/dev/null 2>&1; then
     echo "An install started by an earlier Prepare is still running there: following it ..."
   else
     EXTRA=""
-    if [ -n "$DRIVER" ] && [ "$DRIVER" -lt 525 ] 2>/dev/null; then EXTRA="--index-url https://download.pytorch.org/whl/cu118 --extra-index-url https://pypi.org/simple"; echo "Older NVIDIA driver ($DRIVER): CUDA 11.8 build of PyTorch"; fi
+    EXTRA=$(nnb_torch_index "$DRIVER" "$CAP")
+    case "$EXTRA" in *cu118*) echo "Older NVIDIA driver ($DRIVER): CUDA 11.8 build of PyTorch";;
+      *cu126*) echo "Older GPU (compute capability $CAP): CUDA 12.6 build of PyTorch, the last with kernels for it";; esac
     echo "Installing PyTorch and torchvision into $W/venv (a few GB; it goes on by itself on the machine if this connection drops: press Prepare again to follow it) ..."
     setsid nohup "$PY" -m pip install --disable-pip-version-check --progress-bar off --retries 10 --timeout 60 $EXTRA torch torchvision pillow \
       > "$LOGF" 2>&1 < /dev/null &
@@ -423,15 +428,45 @@ echo "NNB_PYTHON $PY"
 "$PY" - <<'PYEOF'
 import sys, torch
 d = "cuda" if torch.cuda.is_available() else "cpu"
-x = torch.randn(64, 32, device=d, requires_grad=True)
-(x @ x.T).sum().backward()
+try:
+    x = torch.randn(64, 32, device=d, requires_grad=True)
+    (x @ x.T).sum().backward()
+except Exception as e:
+    # e.g. a GTX 10xx (Pascal, 6.1) with a PyTorch built for CUDA 12.8 / 13: "no kernel image is available for execution on the device"
+    if d != "cuda":
+        raise
+    cap = "%d.%d" % torch.cuda.get_device_capability(0)
+    print("NNB_FAIL PyTorch %s cannot run on this GPU (compute capability %s; it has kernels for %s): %s. The app's own venv: remove "
+          "its venv folder on the machine and press Prepare again (it then installs a build for this GPU). A Python you named: install a "
+          "PyTorch built for this GPU there" % (torch.__version__, cap, " ".join(torch.cuda.get_arch_list()) or "none",
+                                                (str(e).strip().splitlines() or ["?"])[0]))
+    sys.exit(0)
 print("NNB_TORCH", torch.__version__, d, sys.version.split()[0])
 PYEOF
 "#,
         w = m.workdir_sh(),
-        py = py
+        py = py,
+        cap_fn = TORCH_CHOICE_SH,
     )
 }
+
+/// shell functions of prepare_script (tested on their own): `nnb_gpu_cap` = the lowest compute capability of the machine's GPUs as
+/// "6.1" (empty without nvidia-smi or with a driver that cannot report it); `nnb_torch_index DRIVER CAP` = pip's index options for
+/// PyTorch: a driver older than 525 gets the CUDA 11.8 build, a GPU older than compute capability 7.5 (Maxwell, Pascal, Volta: a GTX
+/// 10xx, Titan V) the CUDA 12.6 build, which is the last with kernels for them (PyTorch's CUDA 12.8 / 13 builds have none: CUDA 13 dropped
+/// them, found for a GTX 1050 Ti on 2026-11-29); otherwise nothing (PyPI's default build). Only PyTorch's own index is used, never PyPI as
+/// well: pip takes the highest version over all indexes, so PyPI's newer default build would win over the one chosen here.
+pub const TORCH_CHOICE_SH: &str = r#"nnb_gpu_cap() {
+  command -v nvidia-smi >/dev/null 2>&1 || return 0
+  nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | grep -E '^ *[0-9]+\.[0-9]+ *$' | tr -d ' ' | sort -t. -k1,1n -k2,2n | head -n 1
+}
+nnb_torch_index() {
+  if [ -n "$1" ] && [ "$1" -lt 525 ] 2>/dev/null; then echo "--index-url https://download.pytorch.org/whl/cu118"; return; fi
+  if [ -n "$2" ]; then
+    n=$(( ${2%%.*} * 10 + ${2#*.} ))
+    if [ "$n" -lt 75 ]; then echo "--index-url https://download.pytorch.org/whl/cu126"; fi
+  fi
+}"#;
 
 /// a Python found on the machine by find_python_script: its path, version, and PyTorch / torchvision if it has them
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

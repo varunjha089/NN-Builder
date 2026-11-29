@@ -1172,7 +1172,7 @@ only Name, Host and User need to be filled in.}{fig:add-machine}
         behaviour instead.
   \item \ui{Prepare} looks at Python, the GPUs (\texttt{nvidia-smi}) and the disk, and installs PyTorch and torchvision into its own
         environment if needed (a few minutes the first time). The install runs on the machine by itself: if the connection drops (an
-        unsteady network), press \ui{Prepare} again and it follows the same install instead of starting another. The row then shows the PyTorch version, the GPUs and how runs are kept going. The first run prepares the machine by
+        unsteady network), press \ui{Prepare} again and it follows the same install instead of starting another. It picks the PyTorch build for the GPU: an older GPU (compute capability below 7.5, e.g.\ a GTX~10xx) gets the build for CUDA~12.6, the last with kernels for it, and a driver older than 525 the build for CUDA~11.8. If the PyTorch on a machine cannot run on its GPU, \ui{Prepare} says so instead of failing later in a run. The row then shows the PyTorch version, the GPUs and how runs are kept going. The first run prepares the machine by
         itself if you skip this.
   \item The machine is now offered in the Training tab under \ui{Train on}.
 \end{enumerate}
